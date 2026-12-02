@@ -1,6 +1,15 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { createTestApp } from './app';
 
@@ -114,6 +123,34 @@ describe('Auth (e2e)', () => {
       .get('/v1/users/me')
       .set('Authorization', 'Bearer not-a-jwt')
       .expect(401);
+  });
+
+  describe('when the access token expires', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('rejects it with 401 and lets the refresh token start over', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { accessToken, refreshToken } = await register();
+
+      vi.setSystemTime(Date.now() + 16 * 60 * 1000);
+
+      await http()
+        .get('/v1/users/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(401);
+
+      const { body: rotated } = await http()
+        .post('/v1/auth/refresh')
+        .send({ refreshToken })
+        .expect(200);
+
+      await http()
+        .get('/v1/users/me')
+        .set('Authorization', `Bearer ${(rotated as TSession).accessToken}`)
+        .expect(200);
+    });
   });
 
   it('rotates refresh tokens: each one works once', async () => {
