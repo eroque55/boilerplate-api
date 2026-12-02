@@ -52,7 +52,9 @@ When you add a model, add it to `clearDatabase` (children before parents).
 before the suite. It creates the database if needed and never drops data.
 Files run sequentially (`fileParallelism: false`) because they share it.
 
-Rate limiting is off in tests (`NODE_ENV=test`).
+Rate limiting is off in tests (`NODE_ENV=test`), except in
+`test/rate-limit.e2e.test.ts`, which stubs `NODE_ENV` before importing the app
+to check the login limit.
 
 ## Running locally
 
