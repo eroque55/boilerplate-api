@@ -35,7 +35,7 @@ Refs: #42
 | `fix`      | A bug fix                                                | patch   |
 | `perf`     | A change that makes something faster or lighter          | patch   |
 | `refactor` | A code change that neither fixes a bug nor adds behavior | —       |
-| `docs`     | Documentation only (README, `.claude/`, comments)        | —       |
+| `docs`     | Documentation only (README, `AGENTS.md`, `.agents/`)     | —       |
 | `test`     | Adding or fixing tests                                   | —       |
 | `style`    | Formatting only (Prettier, whitespace), no logic change  | —       |
 | `build`    | Build system, dependencies, `package.json`, native setup | —       |

@@ -8,4 +8,6 @@ src/generated
 .github
 .vscode
 .claude
+.agents
+.gemini
 *.md

@@ -1,3 +1,9 @@
+---
+trigger: glob
+globs: '**/*.test.ts, test/**, vitest.config.mts, vitest.e2e.config.mts'
+description: 'How tests are written here: unit (Vitest, mocks) vs e2e (Supertest against a real Postgres), what goes where.'
+---
+
 # Testing
 
 Read this before writing or fixing a test.

@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: 'Decisions already made in this NestJS API: auth and refresh-token rotation, error handling, Prisma 7, Nest 12, rate limiting, git hooks in Docker and dependencies. Read before touching auth, errors, Prisma, the schema or dependencies.'
+---
+
 # Gotchas
 
 Traps in this project that cost real debugging time. Each one is a decision
