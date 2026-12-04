@@ -1,4 +1,4 @@
-// eslint-disable-next-line no-restricted-imports
+// eslint-disable-next-line no-restricted-imports -- this file is the one place that configures zod for the app
 import { z } from 'zod';
 
 const pt = z.locales.pt();

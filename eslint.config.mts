@@ -8,6 +8,29 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+import localPlugin from './eslint/local-plugin.js';
+
+const restrictedImports = {
+  paths: [
+    {
+      name: 'zod',
+      message: 'Please import from @/validation/zod instead',
+    },
+    {
+      name: '@prisma/client',
+      message:
+        'Please import from @/generated/prisma/client (the generated client) instead',
+    },
+  ],
+  patterns: [
+    {
+      group: ['../../../*'],
+      message:
+        'Relative imports with more than 2 levels are not allowed. Use absolute imports instead.',
+    },
+  ],
+};
+
 export default defineConfig([
   globalIgnores([
     'node_modules/*',
@@ -15,6 +38,11 @@ export default defineConfig([
     'coverage/**',
     'src/generated/**',
   ]),
+  {
+    linterOptions: {
+      reportUnusedDisableDirectives: 'error',
+    },
+  },
   tseslint.configs.recommended,
   js.configs.recommended,
   eslintPluginPrettierRecommended,
@@ -26,6 +54,7 @@ export default defineConfig([
     plugins: {
       js,
       'prefer-arrow-functions': preferArrowFunctions,
+      local: localPlugin,
     },
     extends: ['js/recommended'],
     languageOptions: {
@@ -78,6 +107,9 @@ export default defineConfig([
 
       // prettier
       'prettier/prettier': 'error',
+
+      // Rules from AGENTS.md that would otherwise live only in prose
+      'local/require-disable-description': 'error',
 
       // prefer-arrow-functions (class methods are untouched: Nest needs them)
       'prefer-arrow-functions/prefer-arrow-functions': [
@@ -150,27 +182,89 @@ export default defineConfig([
       'require-await': 'error',
 
       // Custom boundaries
+      'no-restricted-imports': ['error', restrictedImports],
+    },
+  },
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      // A file past this size is doing more than one job: split it into
+      // services, helpers or schemas before adding to it.
+      'max-lines': [
+        'error',
+        { max: 300, skipBlankLines: true, skipComments: true },
+      ],
+      // The layers in AGENTS.md: common/ and utils/ have no domain knowledge.
+      'import-x/no-restricted-paths': [
+        'error',
+        {
+          zones: [
+            {
+              target: [
+                './src/common',
+                './src/utils',
+                './src/config',
+                './src/constants',
+                './src/validation',
+                './src/prisma',
+              ],
+              from: './src/modules',
+              message:
+                'common/, utils/, config/, constants/, validation/ and prisma/ never import a domain module.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/utils/**/*.ts'],
+    rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: [
-            {
-              name: 'zod',
-              message: 'Please import from @/validation/zod instead',
-            },
-            {
-              name: '@prisma/client',
-              message:
-                'Please import from @/generated/prisma/client (the generated client) instead',
-            },
-          ],
+          ...restrictedImports,
           patterns: [
+            ...restrictedImports.patterns,
             {
-              group: ['../../../*'],
-              message:
-                'Relative imports with more than 2 levels are not allowed. Use absolute imports instead.',
+              group: ['@nestjs/*', '@/generated/*', '@/prisma/*'],
+              message: 'utils/ holds pure helpers: no Nest, no Prisma.',
             },
           ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.controller.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          ...restrictedImports,
+          patterns: [
+            ...restrictedImports.patterns,
+            {
+              group: ['@/prisma/*', '@/generated/prisma/client'],
+              message:
+                'Controllers handle HTTP only. Business rules and Prisma live in the service.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/modules/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CallExpression[callee.property.name=/^(json|send)$/][callee.object.callee.property.name='status']",
+          message:
+            'Never build an error response by hand. Throw an HttpException subclass with a pt-BR message; ProblemDetailsFilter turns it into RFC 9457.',
         },
       ],
     },
@@ -210,7 +304,7 @@ export default defineConfig([
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    files: ['**/*.config.*'],
+    files: ['**/*.config.*', 'eslint/**'],
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
       '@typescript-eslint/no-var-requires': 'off',
