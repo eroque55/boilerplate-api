@@ -26,6 +26,35 @@ describe('validateEnv', () => {
     expect(env.CORS_ORIGINS).toEqual(['http://a.com', 'http://b.com']);
   });
 
+  it('falls back to DATABASE_URL when DIRECT_DATABASE_URL is missing', () => {
+    expect(validateEnv(validEnv).DIRECT_DATABASE_URL).toBe(
+      validEnv.DATABASE_URL,
+    );
+
+    const direct = 'postgresql://app:app@db-direct:5432/app';
+    expect(
+      validateEnv({ ...validEnv, DIRECT_DATABASE_URL: direct })
+        .DIRECT_DATABASE_URL,
+    ).toBe(direct);
+  });
+
+  it('restores escaped newlines in DATABASE_CA_CERT', () => {
+    const env = validateEnv({
+      ...validEnv,
+      DATABASE_CA_CERT: String.raw`-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----\n`,
+    });
+
+    expect(env.DATABASE_CA_CERT).toBe(
+      '-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----',
+    );
+  });
+
+  it('rejects a DATABASE_CA_CERT that is not a PEM certificate', () => {
+    expect(() =>
+      validateEnv({ ...validEnv, DATABASE_CA_CERT: '/etc/ssl/ca.pem' }),
+    ).toThrow(/DATABASE_CA_CERT/);
+  });
+
   it('fails fast listing every invalid variable', () => {
     expect(() => validateEnv({ JWT_ACCESS_SECRET: 'short' })).toThrow(
       /DATABASE_URL[\s\S]*JWT_ACCESS_SECRET/,

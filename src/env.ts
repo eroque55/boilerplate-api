@@ -7,23 +7,36 @@ const commaSeparated = z.string().transform(value =>
     .filter(Boolean),
 );
 
-export const EnvSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
-  PORT: z.coerce.number().int().positive().default(3333),
-  CORS_ORIGINS: commaSeparated.default([]),
-  DATABASE_URL: z.url(),
-  JWT_ACCESS_SECRET: z.string().min(32),
-  JWT_ACCESS_EXPIRES_IN: z
-    .string()
-    .regex(/^\d+[smhd]$/)
-    .default('15m'),
-  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-    .default('info'),
-});
+// A PEM in a single-line env var (CI secrets, pm2 env) carries `\n` literally.
+const pemCertificate = z
+  .string()
+  .transform(value => value.replaceAll('\\n', '\n').trim())
+  .pipe(z.string().startsWith('-----BEGIN CERTIFICATE-----'));
+
+export const EnvSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    PORT: z.coerce.number().int().positive().default(3333),
+    CORS_ORIGINS: commaSeparated.default([]),
+    DATABASE_URL: z.url(),
+    DIRECT_DATABASE_URL: z.url().optional(),
+    DATABASE_CA_CERT: pemCertificate.optional(),
+    JWT_ACCESS_SECRET: z.string().min(32),
+    JWT_ACCESS_EXPIRES_IN: z
+      .string()
+      .regex(/^\d+[smhd]$/)
+      .default('15m'),
+    REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+  })
+  .transform(env => ({
+    ...env,
+    DIRECT_DATABASE_URL: env.DIRECT_DATABASE_URL ?? env.DATABASE_URL,
+  }));
 
 export type Env = z.infer<typeof EnvSchema>;
 

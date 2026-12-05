@@ -8,6 +8,7 @@ export default (project: TestProject) => {
     env: {
       ...process.env,
       DATABASE_URL: project.config.env.DATABASE_URL,
+      DIRECT_DATABASE_URL: project.config.env.DIRECT_DATABASE_URL,
     },
   });
 };
