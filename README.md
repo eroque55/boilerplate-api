@@ -26,29 +26,42 @@ their tooling and conventions.
 
 ## Get started
 
-Requirements: Node 24 (see `.nvmrc`), Yarn 1 and Docker.
+Requirements: Node 24 (see `.nvmrc`), Yarn 1 and PostgreSQL 18 installed
+locally (on Windows, the installer from postgresql.org runs it as the
+`postgresql-x64-18` service).
 
-1. Copy the environment template:
+1. Create the `app` role and database, connected as the `postgres` superuser:
+
+   ```bash
+   psql -U postgres -c "CREATE ROLE app WITH LOGIN PASSWORD 'app' CREATEDB"
+   psql -U postgres -c "CREATE DATABASE app OWNER app"
+   ```
+
+   On Windows, `psql` lives in `C:\Program Files\PostgreSQL\18\bin`; on Linux,
+   run it as `sudo -u postgres psql …`. `CREATEDB` is required: the e2e tests
+   create `app_test` on their own, and `prisma migrate dev` creates a temporary
+   shadow database.
+
+2. Copy the environment template (its `DATABASE_URL` matches the role above):
 
    ```bash
    cp .env.example .env
    ```
 
-2. Install dependencies (also generates the Prisma client):
+3. Install dependencies (also generates the Prisma client):
 
    ```bash
    yarn install
    ```
 
-3. Start Postgres, apply the migrations and create the first admin:
+4. Apply the migrations and create the first admin:
 
    ```bash
-   yarn db:up
    yarn db:migrate
    yarn db:seed
    ```
 
-4. Start the API:
+5. Start the API:
 
    ```bash
    yarn dev
@@ -163,7 +176,7 @@ Each module follows the same shape: the **controller** handles HTTP, the
 
 ```bash
 yarn test              # unit tests
-yarn test:e2e          # e2e tests (needs `yarn db:up`)
+yarn test:e2e          # e2e tests (needs the local Postgres running)
 yarn test:coverage     # V8 coverage report in coverage/
 ```
 
@@ -179,17 +192,37 @@ yarn db:studio                      # browse the data
 ```
 
 Commit the generated folder in `prisma/migrations/`. In production, migrations
-run with `yarn db:deploy` (the Docker image does it on start).
+run with `yarn db:deploy`, as part of every deploy.
+
+### Managed database with a connection pooler
+
+| Variable              | Used by                                        | Required                    |
+| --------------------- | ---------------------------------------------- | --------------------------- |
+| `DATABASE_URL`        | The API (`PrismaService`) and the seed         | Yes                         |
+| `DIRECT_DATABASE_URL` | Migrations and anything that needs a session   | No, falls back to the first |
+| `DATABASE_CA_CERT`    | TLS: verifies the server against this CA (PEM) | No                          |
+
+Behind a pooler such as PgBouncer, point `DATABASE_URL` at the pooler and
+`DIRECT_DATABASE_URL` straight at Postgres. Migrations take advisory locks, and
+so do queues built on `LISTEN`/`NOTIFY` or `pg_advisory_lock`: a
+transaction-mode pooler hands each transaction to a different connection, so
+those must use the direct URL. Locally, set only `DATABASE_URL`.
+
+With `DATABASE_CA_CERT` set, the API connects over TLS and rejects a server
+whose certificate is not signed by that CA. Paste the PEM in `.env` between
+double quotes, or as one line with `\n` for the line breaks. Migrations run
+through the Prisma CLI, whose schema engine does not read it (nor
+`sslrootcert`): add `?sslmode=require&sslcert=/path/to/ca.pem&sslaccept=strict`
+to `DIRECT_DATABASE_URL`. Without `sslaccept=strict` the CLI encrypts but does
+not verify the server.
 
 ## Deploy
 
-```bash
-docker build -t changeme-api .
-docker run -p 3333:3333 --env-file .env changeme-api
-```
-
-The image applies pending migrations and starts the API. Swagger is disabled
-when `NODE_ENV=production`.
+The API runs on a VM under [pm2](https://pm2.keymetrics.io/): every deploy
+builds, applies the migrations and reloads the process without downtime.
+[docs/deploy.md](./docs/deploy.md) has the one-time VM setup, the pm2 config
+and a GitHub Actions workflow to copy. Swagger is disabled when
+`NODE_ENV=production`.
 
 ## Useful commands
 
@@ -201,8 +234,7 @@ yarn typecheck      # tsc --noEmit
 yarn lint           # ESLint (0 warnings)
 yarn lint:fix       # ESLint with --fix
 yarn format         # Prettier over the whole project
-yarn db:up          # start Postgres
-yarn db:down        # stop Postgres
+yarn db:deploy      # apply pending migrations (production)
 ```
 
 ## Contributing

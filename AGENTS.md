@@ -36,8 +36,7 @@ refresh tokens · argon2 · pino · Vitest 5 + Supertest
 ## Commands
 
 ```bash
-yarn db:up          # start Postgres (docker compose)
-yarn db:migrate     # create/apply a migration in development
+yarn db:migrate     # create/apply a migration in development (local Postgres 18)
 yarn db:seed        # create the first admin
 yarn dev            # dev server with watch (http://localhost:3333, docs at /docs)
 yarn build          # nest build (SWC + type check)
@@ -48,7 +47,14 @@ yarn format         # Prettier
 yarn format:check
 yarn test           # unit tests (Vitest)
 yarn test:e2e       # e2e tests against a real Postgres (<db>_test)
+yarn db:deploy      # apply pending migrations (production deploy)
 ```
+
+Development and e2e use a PostgreSQL 18 installed on the
+machine (on Windows, the `postgresql-x64-18` service) with a role `app` that
+has `CREATEDB` and owns the database `app`; the README has the commands. CI
+gets Postgres from a `services:` container in GitHub Actions. Production runs
+under pm2 on a VM: `docs/deploy.md`.
 
 A pre-commit hook runs ESLint and Prettier on the staged files and then
 `yarn typecheck`. CI runs the full set on every push and PR.
@@ -64,6 +70,8 @@ writing code in that area, not after something breaks.
 | Touch auth, tokens, guards or the refresh rotation | `.agents/rules/gotchas.md` |
 | Touch error handling or the response shape         | `.agents/rules/gotchas.md` |
 | Change `schema.prisma` or anything Prisma          | `.agents/rules/gotchas.md` |
+| Open a database connection or add a queue/worker   | `.agents/rules/gotchas.md` |
+| Change the deploy                                  | `docs/deploy.md`           |
 | Add, remove or bump a dependency                   | `.agents/rules/gotchas.md` |
 | Write a commit message or open a PR                | `CONTRIBUTING.md`          |
 
@@ -111,7 +119,7 @@ src/
   main.ts             Bootstrap: logger, trust proxy, Swagger, listen
   app.setup.ts        helmet, CORS, versioning, shutdown hooks. Shared with e2e.
   app.module.ts       Root module + global pipe, filter and guards
-  env.ts              Fail-fast environment validation (Zod)
+  env.ts              Fail-fast environment validation (Zod), DB URLs + CA
   common/             Cross-cutting pieces with no domain knowledge
     exceptions/       ValidationException (422 with field errors)
     filters/          ProblemDetailsFilter (every error → RFC 9457)
@@ -125,9 +133,10 @@ src/
     users/            /users/me and the admin user list
     health/           Liveness and readiness probes
   prisma/             PrismaService (the client, injectable) + global module
-  utils/              Pure helpers. No Nest, no Prisma.
+  utils/              Pure helpers. No Nest, no Prisma. (`database.ts`: pg pool config)
   validation/         Zod configured with pt-BR messages
 test/                 E2E tests + helpers (real HTTP, real Postgres)
+docs/                 Deploy guide (pm2 on a VM) + example deploy workflow
 ```
 
 ### Layering
@@ -185,6 +194,7 @@ The guards, pipe and filter are registered once in `app.module.ts` as
 | An endpoint                  | Controller method + Zod schema in the module's `*.schemas.ts`   |
 | A table or column            | `prisma/schema.prisma`, then `yarn db:migrate --name <change>`  |
 | An env variable              | `src/env.ts` **and** `.env.example`                             |
+| A new database connection    | `toPgPoolConfig` from `@/utils/database` (keeps the CA/SSL)     |
 | A cross-cutting guard/filter | `src/common/`, registered in `app.module.ts`                    |
 | A pure helper                | `src/utils/`                                                    |
 

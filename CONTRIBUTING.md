@@ -60,7 +60,7 @@ scopes for this repository:
 | `prisma` | `schema.prisma`, migrations, `PrismaService`, seed  |
 | `errors` | `ProblemDetailsFilter` and the error response shape |
 | `config` | `env.ts`, logger, Swagger, `app.setup.ts`           |
-| `docker` | `Dockerfile`, `docker-compose.yml`                  |
+| `deploy` | `docs/deploy.md`, deploy workflow, pm2 config       |
 | `deps`   | Dependency updates                                  |
 
 Dependency bumps use `deps` (`chore(deps): bump axios to 1.21.1`), which is

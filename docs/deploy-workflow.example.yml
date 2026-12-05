@@ -1,0 +1,41 @@
+# Example only: copy to .github/workflows/deploy.yml to enable it.
+# See docs/deploy.md for the VM setup and the secrets it needs.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Build, migrate and reload
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          ssh "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" bash -se <<EOF
+          set -euo pipefail
+          cd /srv/api
+          git fetch origin main
+          git reset --hard "$SHA"
+          yarn install --frozen-lockfile
+          yarn build
+          yarn db:deploy
+          pm2 reload ecosystem.config.cjs --update-env
+          EOF

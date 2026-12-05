@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: 'Decisions already made in this NestJS API: auth and refresh-token rotation, error handling, Prisma 7, Nest 12, rate limiting, git hooks in Docker and dependencies. Read before touching auth, errors, Prisma, the schema or dependencies.'
+description: 'Decisions already made in this NestJS API: auth and refresh-token rotation, error handling, Prisma 7, Nest 12, rate limiting, database connections (pooler, direct URL, SSL) and dependencies. Read before touching auth, errors, Prisma, the schema, database connections or dependencies.'
 ---
 
 # Gotchas
@@ -72,11 +72,13 @@ data is invalid. Clients show `detail`, and can map `errors[].pointer`
   `PrismaPg` adapter. The URL is read from `ConfigService`, not from the schema.
 - **`prisma.config.ts` reads `process.env.DATABASE_URL`, not `env()`.**
   `env()` throws when the variable is missing, which broke `yarn install`
-  (it runs `prisma generate`) on a fresh clone and in Docker builds.
+  (it runs `prisma generate`) on a fresh clone and on the VM.
 - **E2E tests use `<db>_test`**, derived from `DATABASE_URL` in
-  `vitest.e2e.config.mts`, so they never wipe your development data.
-- **`prisma` and `dotenv` are runtime dependencies** on purpose: the Docker
-  image runs `prisma migrate deploy` before starting the app.
+  `vitest.e2e.config.mts`, so they never wipe your development data. The
+  same suffix is applied to `DIRECT_DATABASE_URL`: without it, the e2e
+  migrations would run on the database in that variable.
+- **`prisma` and `dotenv` are runtime dependencies** on purpose: every deploy
+  runs `yarn db:deploy` on the server (`docs/deploy.md`).
 - **Prisma refuses destructive commands from AI agents** (`migrate reset`,
   `db push --force-reset`) without the user's explicit consent. Ask the user;
   never fake the consent variable.
@@ -99,13 +101,42 @@ data is invalid. Clients show `detail`, and can map `errors[].pointer`
 when `NODE_ENV=test`. `main.ts` sets `trust proxy` to 1 hop so the limiter
 sees the client IP behind a load balancer; adjust it if you have more hops.
 
-## Git hooks in Docker
+## Database connections
 
-`yarn install` runs the `prepare` script (`node .husky/install.mjs`), so the
-Dockerfile's build stage copies that file before installing. Without it the
-image build fails. Inside the image there is no `.git`, so husky only prints
-`.git can't be found` and moves on. `yarn install --production` skips
-`prepare`, which is why the production stage does not need it.
+### Two URLs: pooled for the API, direct for sessions
+
+`DATABASE_URL` may point at a pooler (PgBouncer in transaction mode), which
+hands every transaction to whichever server connection is free. Anything that
+needs the **same** connection across statements breaks there: migrations
+(advisory locks), `LISTEN`/`NOTIFY`, `pg_advisory_lock`, session `SET`s. Those
+use `DIRECT_DATABASE_URL`, which `env.ts` fills with `DATABASE_URL` when it is
+missing, so code can always read it.
+
+- `PrismaService` and the seed use `DATABASE_URL`.
+- `prisma.config.ts` (the CLI: `migrate`, `studio`) uses
+  `DIRECT_DATABASE_URL ?? DATABASE_URL`.
+- A queue or worker that relies on a session must open its own connection
+  with `DIRECT_DATABASE_URL`, never borrow `PrismaService`.
+
+### SSL with a CA goes through `toPgPoolConfig`
+
+`DATABASE_CA_CERT` holds a PEM (a literal `\n` is turned into a line break by
+`env.ts`). Build
+every `pg` connection with `toPgPoolConfig` from `@/utils/database`: with a CA
+it sets `ssl: { ca, rejectUnauthorized: true }` **and** strips `sslmode`,
+`sslrootcert` and friends from the URL, because `pg` lets URL parameters
+override the `ssl` object (`sslmode=require` would silently drop the CA).
+
+The Prisma CLI does not use the `pg` adapter, so it never sees
+`DATABASE_CA_CERT`, and its schema engine ignores `sslrootcert`. For verified
+TLS on migrations, `DIRECT_DATABASE_URL` carries
+`sslmode=require&sslcert=<ca path>&sslaccept=strict`.
+
+## Git hooks on install
+
+`yarn install` runs the `prepare` script (`node .husky/install.mjs`). Without
+a `.git` folder husky only prints `.git can't be found` and moves on, and
+`yarn install --production` skips `prepare` entirely.
 
 ## Dependencies
 

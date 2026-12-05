@@ -64,7 +64,10 @@ to check the login limit.
 
 ## Running locally
 
+Postgres 18 must be running locally (on Windows, the `postgresql-x64-18`
+service) and `DATABASE_URL` must use a role with `CREATEDB`: the global setup
+creates `<db>_test` on the first run. See the README for the one-time setup.
+
 ```bash
-yarn db:up      # Postgres must be running
 yarn test:e2e
 ```
