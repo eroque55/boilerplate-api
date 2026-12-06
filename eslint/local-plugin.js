@@ -1,3 +1,4 @@
+const fs = require('node:fs');
 const path = require('node:path');
 
 const DISABLE_DIRECTIVE =
@@ -55,6 +56,18 @@ const isComponentFolder = segment => /^[A-Z]/.test(segment);
 const toPosix = filePath => filePath.split(path.sep).join('/');
 
 const stripGroup = segment => segment.replace(/^\((.+)\)$/, '$1');
+
+const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'];
+
+// A lowercase segment is either a child route folder or a file of the screen
+// itself (`./useAgentsController`, `./constants`, `./index`). Only the disk
+// tells them apart, so a file is dropped before comparing route segments.
+const isSourceFile = absolutePath =>
+  SOURCE_EXTENSIONS.some(extension =>
+    fs.existsSync(`${absolutePath}${extension}`),
+  ) ||
+  (SOURCE_EXTENSIONS.includes(path.extname(absolutePath)) &&
+    fs.existsSync(absolutePath));
 
 const routeMirror = (relativeToApp, extension) => {
   const segments = relativeToApp.split('/').map(stripGroup);
@@ -173,6 +186,13 @@ const screenBoundaries = {
       }
 
       const segments = target.split('/').filter(Boolean);
+
+      if (
+        segments.length > 0 &&
+        isSourceFile(path.join(root, screensDir, ...segments))
+      ) {
+        segments.pop();
+      }
 
       if (!isAllowedScreenImport(mirror, segments)) {
         context.report({
