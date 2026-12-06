@@ -117,7 +117,7 @@ const screenBoundaries = {
     ],
     messages: {
       crossScreen:
-        '"{{target}}" belongs to another screen. A component used by more than one screen moves to components/ui (see "Components" in AGENTS.md).',
+        '"{{target}}" belongs to another screen. Generic UI moves to components/ui; a domain component shared by sibling routes moves to their common ancestor folder (see "Components" in AGENTS.md).',
     },
   },
   create: context => {
